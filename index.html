@@ -22,13 +22,18 @@ label{font-size:.85rem;color:var(--mu)}
 .i small{display:block;color:var(--mu)}
 dialog{width:min(94vw,520px);border:0;border-radius:14px;background:var(--bg);color:var(--tx);padding:16px}
 dialog label{display:block;margin-top:8px}
+.i.v strong{text-decoration:line-through}
+.r{display:flex;gap:8px;align-items:center;margin-top:8px}
+.r label{flex:1;margin:0;color:var(--tx)}
+.r input[type=checkbox]{width:22px;height:22px}
+.r input[type=number]{width:110px}
 .no{color:var(--no)}.ok{color:var(--ok)}
 </style>
 </head>
 <body>
 <h1>Mi inventario de reventa</h1>
 <div class="g" id="tot"></div>
-<button class="p" id="add">Añadir artículo</button>
+<div class="g"><button class="p" id="add">Añadir producto</button><button class="p" id="sell">Añadir venta</button></div>
 <div class="g">
 <input id="q" placeholder="Buscar artículo" aria-label="Buscar artículo">
 <select id="f" aria-label="Filtrar"><option value="">Todos</option><option value="stock">Sin vender</option><option value="sold">Vendidos</option></select>
@@ -54,6 +59,13 @@ dialog label{display:block;margin-top:8px}
 </div>
 <div class="g"><button id="no">Cancelar</button><button class="p" id="si">Guardar</button></div>
 <button id="del" class="no">Borrar artículo</button>
+</dialog>
+
+<dialog id="vd">
+<label>Vendido en<select id="vp"><option>Vinted</option><option>Wallapop</option></select></label>
+<div id="vl"></div>
+<div class="g"><button id="vno">Cancelar</button><button class="p" id="vsi">Guardar venta</button></div>
+<p id="verr" class="no" role="alert"></p>
 </dialog>
 
 <script>
@@ -88,7 +100,7 @@ function draw(){
     if(x.ven){const g=x.venta-x.coste;d.append(el('div','Ganancia '+eur(g),g<0?'no':'ok'))}
     b.onclick=()=>open(x);d.append(b);return d;
   }));
-  if(!rows.length)$('list').append(el('p',items.length?'No hay artículos con ese filtro.':'Añade tu primer artículo.'));
+  if(!rows.length)$('list').append(el('p',items.length?'No hay artículos con ese filtro.':'Añade tu primer producto.'));
 }
 function open(x){
   edit=x;F.forEach(k=>$(k).value=x?x[k]:'');
@@ -140,6 +152,26 @@ $('peg').onclick=async()=>{
   let t;
   try{t=await navigator.clipboard.readText()}catch(e){t=prompt('Pega aquí los datos copiados:')}
   if(t)load(t);
+};
+let pick=[];
+$('sell').onclick=()=>{
+  const stock=items.filter(x=>!x.ven);
+  if(!stock.length){$('msg').textContent='No hay productos sin vender. Añade uno primero.';return}
+  $('verr').textContent='';
+  pick=stock.map(x=>{
+    const r=el('div','','r'), l=el('label',''), c=el('input',''), n=el('input','');
+    c.type='checkbox';n.type='number';n.min=0;n.step='0.01';n.inputMode='decimal';
+    n.placeholder='Precio €';n.value=x.venta;n.setAttribute('aria-label','Precio de venta de '+x.nombre);
+    l.append(c,' '+x.nombre);r.append(l,n);return {x,r,c,n};
+  });
+  $('vl').replaceChildren(...pick.map(p=>p.r));$('vd').showModal();
+};
+$('vno').onclick=()=>$('vd').close();
+$('vsi').onclick=()=>{
+  const sel=pick.filter(p=>p.c.checked);
+  if(!sel.length||sel.some(p=>p.n.value==='')){$('verr').textContent='Marca al menos un producto y pon el precio de cada uno marcado.';return}
+  sel.forEach(p=>{p.x.ven=$('vp').value;p.x.venta=p.n.value});
+  $('vd').close();save();
 };
 draw();
 </script>
