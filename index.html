@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mi inventario de reventa</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef1f6;--card:#fff;--tx:#17213a;--mu:#5d6880;--ac:#3346c9;--ok:#0b7a55;--no:#b3261e;--ln:#d5dbe6}
+@media(prefers-color-scheme:dark){:root{--bg:#121724;--card:#1c2333;--tx:#eaeefa;--mu:#a3adc4;--ac:#8c9bff;--ok:#54d3a4;--no:#ff8f86;--ln:#303a50}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:620px;padding:16px;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif}
+h1{font-size:1.4rem;margin:4px 0 12px}
+input,select,button{font:inherit;color:inherit;width:100%;padding:11px;border:1px solid var(--ln);border-radius:8px;background:var(--card)}
+button{cursor:pointer}
+.p{background:var(--ac);border-color:var(--ac);color:var(--bg);font-weight:600}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+label{font-size:.85rem;color:var(--mu)}
+.t{background:var(--card);border-radius:12px;padding:12px}
+.t b{display:block;font-size:1.25rem;font-variant-numeric:tabular-nums}
+.i{background:var(--card);border-radius:12px;padding:12px;margin:8px 0;border-left:6px solid var(--ac)}
+.i.v{border-color:var(--ok)}
+.i small{display:block;color:var(--mu)}
+dialog{width:min(94vw,520px);border:0;border-radius:14px;background:var(--bg);color:var(--tx);padding:16px}
+dialog label{display:block;margin-top:8px}
+.no{color:var(--no)}.ok{color:var(--ok)}
+</style>
+</head>
+<body>
+<h1>Mi inventario de reventa</h1>
+<div class="g" id="tot"></div>
+<button class="p" id="add">Añadir artículo</button>
+<div class="g">
+<input id="q" placeholder="Buscar artículo" aria-label="Buscar artículo">
+<select id="f" aria-label="Filtrar"><option value="">Todos</option><option value="stock">Sin vender</option><option value="sold">Vendidos</option></select>
+</div>
+<div id="list"></div>
+<div class="g">
+<button id="csv">Exportar a Excel (CSV)</button>
+<button id="bak">Guardar copia</button>
+<button id="res">Restaurar copia</button>
+<button id="cop">Copiar datos</button>
+<button id="peg">Pegar datos</button>
+</div>
+<input type="file" id="file" accept=".json" hidden>
+<p id="msg" role="status"></p>
+
+<dialog id="dlg">
+<label>Artículo<input id="nombre"></label>
+<label>Publicado en<select id="pub"><option value="">Sin publicar</option><option>Vinted</option><option>Wallapop</option><option>Ambas</option></select></label>
+<label>Vendido en<select id="ven"><option value="">Sin vender</option><option>Vinted</option><option>Wallapop</option></select></label>
+<div class="g">
+<label>Me costó (€)<input id="coste" type="number" step="0.01" min="0" inputmode="decimal"></label>
+<label>Precio de venta (€)<input id="venta" type="number" step="0.01" min="0" inputmode="decimal"></label>
+</div>
+<div class="g"><button id="no">Cancelar</button><button class="p" id="si">Guardar</button></div>
+<button id="del" class="no">Borrar artículo</button>
+</dialog>
+
+<script>
+const $=id=>document.getElementById(id), KEY='inv', F=['nombre','pub','ven','coste','venta'];
+let items=[], edit=null;
+try{items=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+const eur=n=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'});
+const sum=(a,k)=>a.reduce((s,x)=>s+(+x[k]||0),0);
+const el=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e};
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){$('msg').textContent='No se ha podido guardar. Haz una copia ahora.'}
+  draw();
+}
+function draw(){
+  const sold=items.filter(x=>x.ven), stock=items.filter(x=>!x.ven);
+  const gain=sum(sold,'venta')-sum(sold,'coste');
+  $('tot').replaceChildren(...[
+    ['Gastado en total',eur(sum(items,'coste'))],
+    ['Ingresado por ventas',eur(sum(sold,'venta'))],
+    ['Beneficio de lo vendido',eur(gain)],
+    ['Invertido sin vender',eur(sum(stock,'coste'))],
+    ['Vendidos en Vinted',sold.filter(x=>x.ven=='Vinted').length],
+    ['Vendidos en Wallapop',sold.filter(x=>x.ven=='Wallapop').length]
+  ].map(([t,v])=>{const d=el('div',t,'t');d.append(el('b',v));return d}));
+  const q=$('q').value.toLowerCase(), f=$('f').value;
+  const rows=items.filter(x=>x.nombre.toLowerCase().includes(q)&&(!f||(f=='sold')==!!x.ven));
+  $('list').replaceChildren(...rows.map(x=>{
+    const d=el('div','','i'+(x.ven?' v':'')), b=el('button','Editar');
+    d.append(el('strong',x.nombre),
+      el('small','Publicado: '+(x.pub||'no')+'. Vendido: '+(x.ven||'no')),
+      el('small','Coste '+eur(+x.coste||0)+', venta '+(x.ven?eur(+x.venta||0):'pendiente')));
+    if(x.ven){const g=x.venta-x.coste;d.append(el('div','Ganancia '+eur(g),g<0?'no':'ok'))}
+    b.onclick=()=>open(x);d.append(b);return d;
+  }));
+  if(!rows.length)$('list').append(el('p',items.length?'No hay artículos con ese filtro.':'Añade tu primer artículo.'));
+}
+function open(x){
+  edit=x;F.forEach(k=>$(k).value=x?x[k]:'');
+  $('del').hidden=!x;$('dlg').showModal();
+}
+$('add').onclick=()=>open(null);
+$('no').onclick=()=>$('dlg').close();
+$('si').onclick=()=>{
+  const d=Object.fromEntries(F.map(k=>[k,$(k).value.trim()]));
+  if(!d.nombre){$('nombre').focus();return}
+  edit?Object.assign(edit,d):items.unshift(d);
+  $('dlg').close();save();
+};
+$('del').onclick=()=>{
+  if($('del').textContent!='Confirmar borrado'){$('del').textContent='Confirmar borrado';return}
+  items=items.filter(x=>x!==edit);$('dlg').close();save();
+};
+$('dlg').onclose=()=>$('del').textContent='Borrar artículo';
+$('q').oninput=$('f').onchange=draw;
+function download(name,text){
+  const a=el('a','');a.href=URL.createObjectURL(new Blob([text]));a.download=name;a.click();
+}
+$('csv').onclick=()=>{
+  const cell=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+  const rows=[['Artículo','Publicado','Vendido','Coste','Venta'],...items.map(x=>[x.nombre,x.pub,x.ven,x.coste.replace('.',','),x.venta.replace('.',',')])];
+  download('inventario.csv','\ufeff'+rows.map(r=>r.map(cell).join(';')).join('\n'));
+};
+$('bak').onclick=()=>download('copia-inventario.json',JSON.stringify(items));
+$('res').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+  try{
+    load(await e.target.files[0].text());
+  }catch(err){$('msg').textContent='No se pudo leer el archivo.'}
+  e.target.value='';
+};
+function load(text){
+  let data;
+  try{data=JSON.parse(text)}catch(e){}
+  if(!Array.isArray(data)||!data.every(x=>x&&F.every(k=>typeof x[k]=='string'))){$('msg').textContent='Esos datos no son una copia válida.';return}
+  if(!confirm('Se sustituirán los '+items.length+' artículos de este dispositivo por '+data.length+'. ¿Continuar?'))return;
+  items=data;save();$('msg').textContent='Datos cargados.';
+}
+$('cop').onclick=async()=>{
+  const t=JSON.stringify(items);
+  try{await navigator.clipboard.writeText(t);$('msg').textContent='Datos copiados.'}
+  catch(e){prompt('Copia este texto:',t)}
+};
+$('peg').onclick=async()=>{
+  let t;
+  try{t=await navigator.clipboard.readText()}catch(e){t=prompt('Pega aquí los datos copiados:')}
+  if(t)load(t);
+};
+draw();
+</script>
+</body>
+</html>
